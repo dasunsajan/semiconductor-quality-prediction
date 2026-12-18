@@ -8,7 +8,7 @@ from sklearn.base import clone
 from sklearn.model_selection import (
     train_test_split,
     StratifiedKFold,
-    cross_val_predict
+    RandomizedSearchCV
 )
 from sklearn.metrics import (
     precision_recall_curve,
@@ -21,8 +21,14 @@ from sklearn.metrics import (
     confusion_matrix
 )
 
-from models.model_pipeline import load_secom_data
-from models.hyperparameter_tuning import BalancedGradientBoostingClassifier
+from models.model_pipeline import (
+    load_secom_data,
+    create_model_pipeline
+)
+from models.hyperparameter_tuning import (
+    create_search_spaces,
+    BalancedGradientBoostingClassifier
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -96,6 +102,123 @@ def evaluate_at_threshold(y_true, scores, threshold):
     }
 
 
+
+def generate_nested_oof_scores(
+    X,
+    y,
+    classifier,
+    parameter_space,
+    n_iter,
+    method,
+    model_name
+):
+    """
+    Generate out-of-fold scores using nested cross-validation.
+
+    Outer CV:
+        Generates predictions for observations not used
+        during model fitting or hyperparameter selection.
+
+    Inner CV:
+        Selects hyperparameters using Average Precision.
+    """
+
+    outer_cv = StratifiedKFold(
+        n_splits=5,
+        shuffle=True,
+        random_state=42
+    )
+
+    inner_cv = StratifiedKFold(
+        n_splits=3,
+        shuffle=True,
+        random_state=42
+    )
+
+    # Store one out-of-fold score for every observation.
+    oof_scores = np.full(len(y), np.nan)
+
+    oof_fold_numbers = np.full(len(y), -1, dtype=int)
+
+    for fold, (train_indices, valid_indices) in enumerate(
+        outer_cv.split(X, y),
+        start=1
+    ):
+
+        print(f"\n{model_name} - Outer Fold {fold}/5")
+
+        # Separate outer training and validation data.
+        X_outer_train = X.iloc[train_indices]
+        y_outer_train = y.iloc[train_indices]
+
+        X_outer_valid = X.iloc[valid_indices]
+
+        # Build a fresh pipeline for this outer fold.
+        pipeline = create_model_pipeline(
+            classifier=classifier,
+            k=15
+        )
+
+        # Tune hyperparameters using only outer training data.
+        search = RandomizedSearchCV(
+            estimator=pipeline,
+            param_distributions=parameter_space,
+            n_iter=n_iter,
+            scoring="average_precision",
+            cv=inner_cv,
+            random_state=42,
+            n_jobs=-1,
+            verbose=0,
+            refit=True,
+            error_score="raise"
+        )
+
+        search.fit(X_outer_train, y_outer_train)
+
+        # The selected model has only seen outer training data.
+        best_model = search.best_estimator_
+
+        # Generate scores for the held-out outer validation fold.
+        if method == "decision_function":
+
+            fold_scores = best_model.decision_function(
+                X_outer_valid
+            )
+
+        else:
+
+            probabilities = best_model.predict_proba(
+                X_outer_valid
+            )
+
+            positive_index = list(
+                best_model.classes_
+            ).index(1)
+
+            fold_scores = probabilities[:, positive_index]
+
+        # Store scores in their original observation positions.
+        oof_scores[valid_indices] = fold_scores
+
+        oof_fold_numbers[valid_indices] = fold
+
+        print(
+            f"Fold {fold} completed | "
+            f"Best inner CV AP: {search.best_score_:.4f}"
+        )
+
+        print("Best parameters:", search.best_params_)
+
+    # Ensure every observation received an OOF score.
+    if np.isnan(oof_scores).any():
+        raise ValueError(
+            "Some observations did not receive OOF predictions."
+        )
+
+    return oof_scores, oof_fold_numbers
+
+
+
 def run_threshold_optimization():
 
     # 1. Load dataset and recreate original split
@@ -128,6 +251,8 @@ def run_threshold_optimization():
         )
     }
 
+    search_spaces = create_search_spaces()
+
     cv = StratifiedKFold(
         n_splits=5,
         shuffle=True,
@@ -136,6 +261,7 @@ def run_threshold_optimization():
 
     threshold_results = []
     test_results = []
+    oof_score_results = []
 
     # 3. Process each tuned model
     for model_name, (filename, method) in model_files.items():
@@ -153,20 +279,29 @@ def run_threshold_optimization():
 
         best_model = joblib.load(model_path)
 
-        # 4. Generate out-of-fold scores on training data
-        oof_scores = cross_val_predict(
-            clone(best_model),
-            X_train,
-            y_train,
-            cv=cv,
+        classifier, parameter_space, n_iter = search_spaces[model_name]
+
+        # 4. Generate leakage-free OOF scores using nested CV
+        oof_scores, oof_fold_numbers = generate_nested_oof_scores(
+            X=X_train,
+            y=y_train,
+            classifier=classifier,
+            parameter_space=parameter_space,
+            n_iter=n_iter,
             method=method,
-            n_jobs=-1
+            model_name=model_name
         )
 
-        # Extract positive-class probabilities when necessary
-        if method == "predict_proba":
-            positive_index = list(best_model.classes_).index(1)
-            oof_scores = oof_scores[:, positive_index]
+        # Store individual OOF predictions for later analysis
+        oof_score_df = pd.DataFrame({
+            "Model": model_name,
+            "Original_Index": X_train.index,
+            "Outer_Fold": oof_fold_numbers,
+            "Actual_Label": y_train.to_numpy(),
+            "OOF_Score": oof_scores
+        })
+
+        oof_score_results.append(oof_score_df)
 
         # 5. Find optimal threshold using training OOF scores
         best_threshold, oof_precision, oof_recall, oof_f1 = (
@@ -242,6 +377,22 @@ def run_threshold_optimization():
     # 8. Save results
     threshold_df = pd.DataFrame(threshold_results)
     test_df = pd.DataFrame(test_results)
+
+    # Combine and save all nested OOF predictions
+    oof_scores_df = pd.concat(
+        oof_score_results,
+        ignore_index=True
+    )
+
+    oof_scores_path = RESULTS_DIR / "nested_oof_scores.csv"
+
+    oof_scores_df.to_csv(
+        oof_scores_path,
+        index=False
+    )
+
+    print("\nNested OOF scores saved to:")
+    print(oof_scores_path)
 
     threshold_path = RESULTS_DIR / "optimal_thresholds.csv"
     test_path = RESULTS_DIR / "threshold_optimization_test_results.csv"
