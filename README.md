@@ -14,6 +14,8 @@ The objective is to classify semiconductor manufacturing samples into two catego
 
 A major challenge is the imbalance between the two classes. Since defective samples are much less frequent, the project emphasizes minority-class detection rather than relying only on overall accuracy.
 
+The project also provides a Streamlit web application that allows users to upload sensor data and obtain semiconductor quality predictions.
+
 ## 2. Dataset
 
 **Dataset:** [SECOM — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/179/secom)
@@ -122,9 +124,50 @@ These are fold-wise out-of-fold results, not independent test-set estimates.
 
 **Important limitations:** The SVM has relatively low Fail-class precision, meaning that it produces false alarms. The selected threshold is obtained from pooled out-of-fold scores and applied to a refitted model, so its transfer to that model's score scale has not been independently validated. The test split was used during earlier experiments and should therefore be treated as exploratory rather than as an unbiased final estimate of generalization performance.
 
-## 7. Prediction
+## 7. Streamlit Web Application
 
-The project includes a prediction script that loads the saved SVM artifact and predicts Pass or Fail labels for new observations.
+The project includes a Streamlit-based web application for interacting with the trained SVM model.
+
+### Application Features
+
+**Dashboard**
+- Displays model information.
+- Shows dataset statistics.
+- Visualizes the original Pass and Fail class distribution.
+- Displays final model availability.
+
+**Quality Prediction**
+- Allows users to upload semiconductor sensor data.
+- Accepts SECOM-format `.data` and `.txt` files.
+- Generates Pass or Fail predictions.
+- Displays decision scores and predicted labels.
+- Provides a downloadable CSV file containing prediction results.
+
+**About Model**
+- Displays dataset information.
+- Explains the SVM algorithm.
+- Describes the preprocessing pipeline.
+- Provides information about the final model artifact.
+
+### Run the Streamlit Application
+
+From the project root directory, execute:
+
+```bash
+python -m streamlit run app.py
+```
+
+Open the local URL displayed in the terminal, normally:
+
+`http://localhost:8501`
+
+Navigate through Dashboard, Quality Prediction and About Model using the sidebar.
+
+The uploaded input file must contain 590 numeric sensor measurements per observation, in the original SECOM feature order.
+
+## 8. Prediction Script
+
+The project also includes a standalone prediction script.
 
 Run the following command from the project root:
 
@@ -140,7 +183,7 @@ The output CSV contains:
 
 The input must contain 590 features per observation in the same feature order as the original SECOM dataset.
 
-## 8. Automated Testing
+## 9. Automated Testing
 
 Automated tests are provided using pytest.
 
@@ -159,7 +202,7 @@ The prediction tests check:
 - Numeric decision scores.
 - Handling of an invalid feature count.
 
-## 9. Technologies Used
+## 10. Technologies Used
 
 - Python
 - NumPy
@@ -168,59 +211,49 @@ The prediction tests check:
 - Matplotlib
 - Seaborn
 - Joblib
+- Streamlit
 - Jupyter / IPykernel
 - Pytest
 
-## 10. Project Structure
+## 11. Project Structure
 
 ```text
 semiconductor-quality-prediction/
-│
+|
+├── app.py
 ├── data/
 │   ├── secom.data
 │   └── secom_labels.data
-│
+|
 ├── models/
 │   ├── model_pipeline.py
-│   ├── logistic_regression.py
-│   ├── decision_tree.py
-│   ├── random_forest.py
-│   ├── svm.py
-│   ├── gradient_boosting.py
-│   ├── cross_validation.py
-│   ├── hyperparameter_tuning.py
-│   ├── evaluate_tuned_models.py
-│   ├── threshold_optimization.py
-│   ├── fold_stability_analysis.py
 │   ├── final_model.py
 │   ├── predict.py
-│   ├── learning_curves.py
-│   ├── visualize_cv_results.py
-│   ├── visualize_final_results.py
-│   └── create_final_summary.py
-│
+│   ├── fold_stability_analysis.py
+│   └── other model and experiment scripts
+|
 ├── preprocessing/
 │   ├── preprocessing.py
 │   └── preprocessing_analysis.ipynb
-│
+|
 ├── notebooks/
-│
+|
 ├── results/
 │   ├── final_model/
 │   │   └── svm_final.joblib
 │   ├── tuned_models/
 │   ├── learning_curves/
 │   └── experiment results and visualizations
-│
+|
 ├── tests/
 │   └── test_prediction.py
-│
+|
 ├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
 
-## 11. Installation and Execution
+## 12. Installation and Execution
 
 ### Step 1: Clone the repository
 
@@ -247,7 +280,23 @@ Activate it on Windows PowerShell:
 python -m pip install -r requirements.txt
 ```
 
-### Step 4: Run experiments
+### Step 4: Download the dataset
+
+Download the UCI SECOM dataset and place `secom.data` and `secom_labels.data` inside the `data/` directory.
+
+### Step 5: Run the web application
+
+```bash
+python -m streamlit run app.py
+```
+
+### Step 6: Run automated tests
+
+```bash
+python -m pytest -v
+```
+
+### Step 7: Run ML experiments
 
 Run repeated cross-validation:
 
@@ -291,13 +340,7 @@ Generate predictions:
 python -m models.predict --input data/secom.data --output results/final_predictions.csv
 ```
 
-Run automated tests:
-
-```bash
-python -m pytest -v
-```
-
-## 12. Group Information
+## 13. Group Information
 
 **Group 29**  
 University of Ruhuna  
