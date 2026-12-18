@@ -15,3 +15,10 @@ __pycache__/
 
 # Notebook temporary files
 .ipynb_checkpoints/
+
+# Pytest temporary files
+.pytest_cache/
+
+# Operating system files
+.DS_Store
+Thumbs.db

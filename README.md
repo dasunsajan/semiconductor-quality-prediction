@@ -1,49 +1,51 @@
 # Semiconductor Manufacturing Quality Prediction
 
-**Machine Learning Mini Project**  
+**Machine Learning Mini Project — Group 29**  
 University of Ruhuna
 
 ## 1. Project Overview
 
-This project applies machine learning techniques to predict semiconductor manufacturing quality using the **UCI SECOM dataset**.
+This project investigates machine learning techniques for predicting semiconductor manufacturing quality using the UCI SECOM dataset.
 
-The objective is to classify manufacturing samples into two categories:
+The objective is to classify semiconductor manufacturing samples into two categories:
 
-- **Pass (-1):** Semiconductor sample passes quality inspection.
-- **Fail (+1):** Semiconductor sample fails quality inspection.
+- **Pass (-1):** The sample passes quality inspection.
+- **Fail (+1):** The sample fails quality inspection.
 
-The dataset contains a significant class imbalance, making the identification of defective samples particularly challenging. Therefore, the project focuses on evaluating models using metrics that reflect their ability to detect the minority Fail class.
+A major challenge is the imbalance between the two classes. Since defective samples are much less frequent, the project emphasizes minority-class detection rather than relying only on overall accuracy.
 
 ## 2. Dataset
 
-Dataset: [SECOM — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/179/secom)
+**Dataset:** [SECOM — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/179/secom)
 
 | Property | Description |
 |---|---|
 | Observations | 1,567 |
 | Original features | 590 |
-| Target classes | Pass (-1), Fail (+1) |
 | Pass samples | 1,463 |
 | Fail samples | 104 |
+| Target labels | -1 and +1 |
 
 The dataset contains missing values and a highly imbalanced target distribution.
 
-Place the downloaded dataset files inside the `data/` directory:
+Download the dataset and place these files inside the `data/` directory:
 
 - `secom.data`
 - `secom_labels.data`
 
+The dataset files are excluded from Git.
+
 ## 3. Data Preprocessing
 
-The following preprocessing operations are incorporated into the machine learning pipeline:
+The project uses a Scikit-learn pipeline containing the following operations:
 
-1. **Missing-value filtering:** Remove features with more than 50% missing values.
-2. **Missing-value imputation:** Replace missing values using median imputation.
-3. **Variance filtering:** Remove features with zero variance.
-4. **Feature selection:** Apply ANOVA F-test feature selection, retaining 15 features in the final model pipeline.
-5. **Feature scaling:** Apply StandardScaler.
+1. **Missing-value filtering:** Removes features with more than 50% missing values.
+2. **Median imputation:** Replaces missing values using the median.
+3. **Variance filtering:** Removes features with zero variance.
+4. **Feature selection:** Uses ANOVA F-test feature selection to retain 15 features.
+5. **Feature scaling:** Applies StandardScaler.
 
-Preprocessing is performed within the machine learning pipeline so that transformations are fitted using training data within each cross-validation fold, reducing data leakage.
+Preprocessing is included inside the model pipeline so that transformations are fitted using the relevant training data during cross-validation. This helps reduce data leakage.
 
 ## 4. Machine Learning Models
 
@@ -55,11 +57,11 @@ Five classification algorithms are investigated:
 4. Support Vector Machine (SVM)
 5. Gradient Boosting
 
-Class imbalance is considered during model training where applicable.
+Class imbalance is considered during model development where applicable.
 
-## 5. Model Evaluation
+## 5. Model Evaluation and Experiments
 
-The project uses the following evaluation metrics:
+The following metrics are used:
 
 - Accuracy
 - Precision
@@ -68,44 +70,96 @@ The project uses the following evaluation metrics:
 - Balanced Accuracy
 - Average Precision (AP)
 
-Because the Fail class is the minority class, accuracy alone is not sufficient to evaluate model performance.
+Accuracy alone is insufficient for this dataset because the Fail class is underrepresented.
 
-### Cross-validation
+### Repeated Stratified Cross-Validation
 
-Repeated Stratified 5-Fold Cross-Validation with 3 repetitions is used to compare the five classification algorithms on the training split.
+Repeated Stratified 5-Fold Cross-Validation with 3 repetitions is used to compare the five classification models.
 
 ### Nested Cross-Validation
 
-Nested Stratified Cross-Validation is performed separately to evaluate Logistic Regression with hyperparameter selection.
+Nested Stratified Cross-Validation is used to evaluate Logistic Regression with hyperparameter selection:
 
 - Outer cross-validation: 5 folds
 - Inner cross-validation: 3 folds
 
 ### Hyperparameter Tuning
 
-RandomizedSearchCV is used to tune Logistic Regression, SVM, and Gradient Boosting.
+RandomizedSearchCV is used to tune:
 
-Average Precision is used as the optimization scoring metric.
+- Logistic Regression
+- Support Vector Machine
+- Gradient Boosting
+
+Average Precision is used as the hyperparameter optimization metric.
 
 ### Threshold Optimization
 
-Classification thresholds are investigated using out-of-fold predictions from the training data. The threshold is selected to maximize the Fail-class F1-score.
+The project investigates classification thresholds using nested out-of-fold (OOF) scores generated from the training data.
 
-## 6. Results and Visualizations
+The threshold is selected to maximize the Fail-class F1-score. Fold-wise performance is also examined to understand the stability of the selected models.
 
-The project generates visualizations for:
+## 6. Final Model
 
-- Repeated cross-validation model comparison.
-- Fail-class precision, recall, and F1-score.
-- Tuned model evaluation.
-- Default versus optimized classification thresholds.
-- Nested cross-validation performance.
+The Support Vector Machine (SVM) is selected as the provisional final model based on its out-of-fold Fail-class recall and F1-score, together with its fold-to-fold stability.
 
-Generated plots and experiment results are stored in the `results/` directory.
+The final model is refitted using the complete training split and saved as:
 
-**Important evaluation note:** The test split was used during initial model comparisons and subsequent evaluation. Therefore, its results should be interpreted as exploratory rather than as an independent final estimate of generalization performance.
+`results/final_model/svm_final.joblib`
 
-## 7. Technologies Used
+The artifact contains the fitted model and its selected decision threshold.
+
+### Final SVM out-of-fold performance
+
+| Metric | Mean |
+|---|---:|
+| Fail Precision | 0.1617 |
+| Fail Recall | 0.5662 |
+| Fail F1-score | 0.2513 |
+| Average Precision | 0.1814 |
+
+These are fold-wise out-of-fold results, not independent test-set estimates.
+
+**Important limitations:** The SVM has relatively low Fail-class precision, meaning that it produces false alarms. The selected threshold is obtained from pooled out-of-fold scores and applied to a refitted model, so its transfer to that model's score scale has not been independently validated. The test split was used during earlier experiments and should therefore be treated as exploratory rather than as an unbiased final estimate of generalization performance.
+
+## 7. Prediction
+
+The project includes a prediction script that loads the saved SVM artifact and predicts Pass or Fail labels for new observations.
+
+Run the following command from the project root:
+
+```bash
+python -m models.predict --input data/secom.data --output results/final_predictions.csv
+```
+
+The output CSV contains:
+
+- `Decision_Score`
+- `Predicted_Label`
+- `Predicted_Class`
+
+The input must contain 590 features per observation in the same feature order as the original SECOM dataset.
+
+## 8. Automated Testing
+
+Automated tests are provided using pytest.
+
+Run the tests from the project root:
+
+```bash
+python -m pytest -v
+```
+
+The prediction tests check:
+
+- Final model artifact availability.
+- Prediction output dimensions.
+- Expected output columns.
+- Valid predicted labels and classes.
+- Numeric decision scores.
+- Handling of an invalid feature count.
+
+## 9. Technologies Used
 
 - Python
 - NumPy
@@ -114,60 +168,64 @@ Generated plots and experiment results are stored in the `results/` directory.
 - Matplotlib
 - Seaborn
 - Joblib
-- Jupyter Notebook
+- Jupyter / IPykernel
+- Pytest
 
-## 8. Project Structure
+## 10. Project Structure
 
 ```text
 semiconductor-quality-prediction/
 │
 ├── data/
-│   └── (SECOM dataset files - not tracked by Git)
+│   ├── secom.data
+│   └── secom_labels.data
 │
 ├── models/
-│   ├── decision_tree.py
-│   ├── evaluate_tuned_models.py
-│   ├── gradient_boosting.py
-│   ├── hyperparameter_tuning.py
-│   ├── logistic_regression.py
 │   ├── model_pipeline.py
+│   ├── logistic_regression.py
+│   ├── decision_tree.py
 │   ├── random_forest.py
 │   ├── svm.py
+│   ├── gradient_boosting.py
 │   ├── cross_validation.py
+│   ├── hyperparameter_tuning.py
+│   ├── evaluate_tuned_models.py
 │   ├── threshold_optimization.py
-│   ├── create_final_summary.py
-│   └── visualize_final_results.py
+│   ├── fold_stability_analysis.py
+│   ├── final_model.py
+│   ├── predict.py
+│   ├── learning_curves.py
+│   ├── visualize_cv_results.py
+│   ├── visualize_final_results.py
+│   └── create_final_summary.py
 │
 ├── preprocessing/
 │   ├── preprocessing.py
 │   └── preprocessing_analysis.ipynb
 │
 ├── notebooks/
-│   └── (Currently empty)
 │
 ├── results/
+│   ├── final_model/
+│   │   └── svm_final.joblib
 │   ├── tuned_models/
-│   ├── cross-validation results
-│   ├── hyperparameter tuning results
-│   ├── threshold optimization results
-│   ├── nested cross-validation results
-│   └── performance visualizations
+│   ├── learning_curves/
+│   └── experiment results and visualizations
 │
-├── cross_validation.py
-├── explore_data.py
-├── logistic_regression.py
-├── nested_cv.py
-├── visualize_results.py
+├── tests/
+│   └── test_prediction.py
+│
 ├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
-## 9. Installation and Execution
+
+## 11. Installation and Execution
 
 ### Step 1: Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/dasunsajan/semiconductor-quality-prediction.git
 cd semiconductor-quality-prediction
 ```
 
@@ -197,12 +255,6 @@ Run repeated cross-validation:
 python -m models.cross_validation
 ```
 
-Run nested cross-validation:
-
-```bash
-python nested_cv.py
-```
-
 Run hyperparameter tuning:
 
 ```bash
@@ -221,14 +273,31 @@ Run threshold optimization:
 python -m models.threshold_optimization
 ```
 
-Generate final experiment summaries and visualizations:
+Run fold stability analysis:
 
 ```bash
-python -m models.create_final_summary
-python -m models.visualize_final_results
+python -m models.fold_stability_analysis
 ```
 
-## 10. Group Information
+Create the final model artifact:
+
+```bash
+python -m models.final_model
+```
+
+Generate predictions:
+
+```bash
+python -m models.predict --input data/secom.data --output results/final_predictions.csv
+```
+
+Run automated tests:
+
+```bash
+python -m pytest -v
+```
+
+## 12. Group Information
 
 **Group 29**  
 University of Ruhuna  
