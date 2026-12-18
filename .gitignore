@@ -22,3 +22,6 @@ __pycache__/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Generated prediction output
+results/final_predictions.csv
